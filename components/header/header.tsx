@@ -31,6 +31,7 @@ import {
   Trophy,
   Settings,
   Timer,
+  Flag,
 } from "lucide-react";
 import { SettingsModal } from "../settings/settings-modal";
 import { cn } from "@/lib/utils";
@@ -210,6 +211,13 @@ export default function Header({ initialUser }: { initialUser: User | null }) {
             <ChartLine className="h-4 w-4" />
             <span>Dashboard</span>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => router.push("/goals")}
+            className="cursor-pointer gap-2"
+          >
+            <Flag className="h-4 w-4" />
+            <span>Goals</span>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={handleLogout}
@@ -335,6 +343,20 @@ export default function Header({ initialUser }: { initialUser: User | null }) {
                       >
                         <ChartLine className="w-4 h-4" />
                         <span>Dashboard</span>
+                      </Link>
+
+                      <Link
+                        href="/goals"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium",
+                          "text-muted-foreground hover:text-foreground",
+                          "hover:bg-accent/50 transition-all duration-200",
+                          "cursor-pointer"
+                        )}
+                      >
+                        <Flag className="w-4 h-4" />
+                        <span>Goals</span>
                       </Link>
 
                       <button
