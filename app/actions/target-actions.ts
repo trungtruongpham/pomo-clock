@@ -1,7 +1,10 @@
 "use server";
 
 import { createServerSupabase } from "@/lib/supabase-server";
+import { isPlausibleToday } from "@/lib/local-date";
 import { ActionResponse } from "@/types/actions";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
+import { revalidatePath } from "next/cache";
 
 interface TargetSessionData {
   id: string;
@@ -20,12 +23,21 @@ interface SaveTargetSessionParams {
   target_icon: string;
   target_color: string;
   focus_minutes: number;
+  session_date: string; // The user's local date, YYYY-MM-DD
 }
 
-// Get today's target session data for a specific target
+const INVALID_DATE_ERROR = "Your device's date looks wrong. Check it and try again.";
+
+// Get today's target session data for a specific target.
+// `today` is the user's local date, because the server doesn't know their time zone.
 export async function getTodayTargetSession(
-  targetId: string
+  targetId: string,
+  today: string
 ): Promise<ActionResponse<TargetSessionData | null>> {
+  if (!isPlausibleToday(today, new Date())) {
+    return { success: false, error: INVALID_DATE_ERROR };
+  }
+
   const supabase = await createServerSupabase();
 
   try {
@@ -39,8 +51,6 @@ export async function getTodayTargetSession(
         data: null, // Return null for non-authenticated users
       };
     }
-
-    const today = new Date().toISOString().split("T")[0];
 
     const { data, error } = await supabase
       .from("target_sessions")
@@ -84,30 +94,40 @@ export async function saveTargetSession({
   target_icon,
   target_color,
   focus_minutes,
+  session_date,
 }: SaveTargetSessionParams): Promise<ActionResponse> {
+  if (!isPlausibleToday(session_date, new Date())) {
+    return { success: false, error: INVALID_DATE_ERROR };
+  }
+
   const supabase = await createServerSupabase();
 
   try {
     const {
       data: { user },
+      error: userError,
     } = await supabase.auth.getUser();
 
     if (!user) {
+      // Signed-out use is normal. Any other error means a real save was lost.
+      if (!userError || isAuthSessionMissingError(userError)) {
+        return { success: true, data: { saved: false } };
+      }
+
+      console.error("Error checking user:", userError);
       return {
         success: false,
-        error: "User not authenticated",
+        error: "Failed to check who is signed in",
       };
     }
 
-    const today = new Date().toISOString().split("T")[0];
-
-    // First, try to get existing session for today
+    // First, try to get the existing session for that date
     const { data: existingSession, error: fetchError } = await supabase
       .from("target_sessions")
       .select("*")
       .eq("user_id", user.id)
       .eq("target_id", target_id)
-      .eq("session_date", today)
+      .eq("session_date", session_date)
       .single();
 
     if (fetchError && fetchError.code !== "PGRST116") {
@@ -151,7 +171,7 @@ export async function saveTargetSession({
           target_color,
           completed_pomodoros: 1,
           total_focus_minutes: focus_minutes,
-          session_date: today,
+          session_date,
         });
 
       if (insertError) {
@@ -163,9 +183,13 @@ export async function saveTargetSession({
       }
     }
 
+    // Goal hours come from these sessions, so don't show a cached goal page
+    revalidatePath("/goals");
+    revalidatePath("/goals/[id]", "page");
+
     return {
       success: true,
-      data: { message: "Target session saved successfully" },
+      data: { saved: true },
     };
   } catch (err) {
     console.error("Error in saveTargetSession:", err);
@@ -176,10 +200,10 @@ export async function saveTargetSession({
   }
 }
 
-// Get all target sessions for a user within a date range
+// Get all target sessions for a user within a range of local dates (YYYY-MM-DD)
 export async function getTargetSessionsByDateRange(
-  startDate: Date,
-  endDate: Date
+  startDate: string,
+  endDate: string
 ): Promise<ActionResponse<TargetSessionData[]>> {
   const supabase = await createServerSupabase();
 
@@ -195,15 +219,12 @@ export async function getTargetSessionsByDateRange(
       };
     }
 
-    const startDateStr = startDate.toISOString().split("T")[0];
-    const endDateStr = endDate.toISOString().split("T")[0];
-
     const { data, error } = await supabase
       .from("target_sessions")
       .select("*")
       .eq("user_id", user.id)
-      .gte("session_date", startDateStr)
-      .lte("session_date", endDateStr)
+      .gte("session_date", startDate)
+      .lte("session_date", endDate)
       .order("session_date", { ascending: false });
 
     if (error) {

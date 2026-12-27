@@ -1,7 +1,9 @@
 "use server";
 
 import { createServerSupabase } from "@/lib/supabase-server";
+import { toLocalDateString } from "@/lib/local-date";
 import { ActionResponse } from "@/types/actions";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 
 interface SaveSessionParams {
@@ -19,13 +21,19 @@ export async function savePomodorSession({
   try {
     const {
       data: { user },
+      error: userError,
     } = await supabase.auth.getUser();
 
-    // If no user is logged in, return early
     if (!user) {
+      // Signed-out use is normal. Any other error means a real save was lost.
+      if (!userError || isAuthSessionMissingError(userError)) {
+        return { success: true, data: { saved: false } };
+      }
+
+      console.error("Error checking user:", userError);
       return {
         success: false,
-        error: "User not authenticated",
+        error: "Failed to check who is signed in",
       };
     }
 
@@ -47,7 +55,7 @@ export async function savePomodorSession({
 
     return {
       success: true,
-      data: { message: "Session recorded successfully" },
+      data: { saved: true },
     };
   } catch (err) {
     console.error("Error in savePomodorSession:", err);
@@ -69,8 +77,10 @@ interface FocusSessionData {
   totalDuration: number;
 }
 
+// Sessions grouped by calendar day in `timeZone` (an IANA name)
 export async function getFocusSessions(
-  dateRange?: DateRange
+  dateRange?: DateRange,
+  timeZone = "UTC"
 ): Promise<ActionResponse<FocusSessionData[]>> {
   const supabase = await createServerSupabase();
 
@@ -121,7 +131,7 @@ export async function getFocusSessions(
     > = {};
 
     data.forEach((session) => {
-      const date = new Date(session.completed_at).toISOString().split("T")[0]; // YYYY-MM-DD format
+      const date = toLocalDateString(new Date(session.completed_at), timeZone);
 
       if (!sessionsByDay[date]) {
         sessionsByDay[date] = { totalSessions: 0, totalDuration: 0 };

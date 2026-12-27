@@ -25,6 +25,7 @@ import {
   Plane,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { addDays, toLocalDateString } from "@/lib/local-date";
 import { getFocusSessions } from "@/app/actions/pomodoro-actions";
 import { PRESET_TARGETS, Target } from "@/store/target-store";
 import {
@@ -135,7 +136,10 @@ export function DashboardContent() {
 
       if (selectedTarget) {
         // Fetch target-specific data from target_sessions table
-        const result = await getTargetSessionsByDateRange(startDate, endDate);
+        const result = await getTargetSessionsByDateRange(
+          toLocalDateString(startDate),
+          toLocalDateString(endDate)
+        );
 
         if (result.success && result.data) {
           // Filter by selected target and group by date
@@ -166,7 +170,10 @@ export function DashboardContent() {
         }
       } else {
         // Fetch all sessions when no target is selected
-        const result = await getFocusSessions({ startDate, endDate });
+        const result = await getFocusSessions(
+          { startDate, endDate },
+          Intl.DateTimeFormat().resolvedOptions().timeZone
+        );
 
         if (result.success && result.data) {
           sessions = result.data;
@@ -216,25 +223,18 @@ export function DashboardContent() {
   function calculateStreak(sessions: DailyData[]): number {
     if (sessions.length === 0) return 0;
 
-    const today = new Date().toISOString().split("T")[0];
     const sessionDates = new Set(sessions.map((s) => s.date));
 
-    let streak = 0;
-    const currentDate = new Date();
-
     // Check if today has sessions, if not start from yesterday
-    if (!sessionDates.has(today)) {
-      currentDate.setDate(currentDate.getDate() - 1);
+    let date = toLocalDateString(new Date());
+    if (!sessionDates.has(date)) {
+      date = addDays(date, -1);
     }
 
-    while (true) {
-      const dateStr = currentDate.toISOString().split("T")[0];
-      if (sessionDates.has(dateStr)) {
-        streak++;
-        currentDate.setDate(currentDate.getDate() - 1);
-      } else {
-        break;
-      }
+    let streak = 0;
+    while (sessionDates.has(date)) {
+      streak++;
+      date = addDays(date, -1);
     }
 
     return streak;
@@ -248,10 +248,12 @@ export function DashboardContent() {
   }
 
   function formatDateShort(dateStr: string): string {
+    // A date-only string parses as midnight UTC, so format it in UTC too
     const date = new Date(dateStr);
     return new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
+      timeZone: "UTC",
     }).format(date);
   }
 

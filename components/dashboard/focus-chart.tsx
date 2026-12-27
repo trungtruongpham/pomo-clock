@@ -38,10 +38,12 @@ export function FocusChart({ data, loading }: FocusChartProps) {
   }))
 
   function formatDate(dateStr: string): string {
+    // A date-only string parses as midnight UTC, so format it in UTC too
     const date = new Date(dateStr)
     return new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
+      timeZone: "UTC",
     }).format(date)
   }
 

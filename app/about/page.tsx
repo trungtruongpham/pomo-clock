@@ -14,7 +14,6 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Toaster } from "@/components/ui/sonner";
 import { ContactForm } from "@/components/contact/contact-form";
 
 const POMODORO_STEPS = [
@@ -263,8 +262,6 @@ export default function AboutPage() {
           </div>
         </div>
       </motion.section>
-
-      <Toaster />
     </div>
   );
 }

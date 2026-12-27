@@ -4,11 +4,62 @@ import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { formatTime } from "@/lib/utils";
 import { TimerMode, useTimerStore } from "@/store/timer-store";
-import { useTargetStore } from "@/store/target-store";
+import { Target, useTargetStore } from "@/store/target-store";
 import { savePomodorSession } from "@/app/actions/pomodoro-actions";
 import { saveTargetSession } from "@/app/actions/target-actions";
+import { toLocalDateString } from "@/lib/local-date";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { Play, Pause, RotateCcw, Timer as TimerIcon, Coffee, Sunset } from "lucide-react";
+
+// The user is often away when a session ends, so these stay until dismissed.
+const SAVE_ERROR_OPTIONS = { duration: Infinity, closeButton: true };
+
+async function recordTargetSession(
+  target: Target,
+  focusMinutes: number,
+  sessionDate: string
+) {
+  try {
+    const result = await saveTargetSession({
+      target_id: target.id,
+      target_label: target.label,
+      target_icon: target.icon,
+      target_color: target.color,
+      focus_minutes: focusMinutes,
+      session_date: sessionDate,
+    });
+
+    if (!result.success) {
+      toast.error(`Couldn't save this session to ${target.label}`, {
+        ...SAVE_ERROR_OPTIONS,
+        action: {
+          label: "Retry",
+          onClick: () => recordTargetSession(target, focusMinutes, sessionDate),
+        },
+      });
+    }
+  } catch (err) {
+    // The save may have worked before the connection dropped. Retrying could
+    // count the session twice, so don't offer it.
+    console.error("Error saving target session:", err);
+    toast.error("Couldn't confirm this session was saved", SAVE_ERROR_OPTIONS);
+  }
+}
+
+async function recordPomodoro(durationInSeconds: number) {
+  const message = "Couldn't save this session to your history";
+  try {
+    const result = await savePomodorSession({
+      duration: durationInSeconds,
+      completed_at: new Date(),
+    });
+    if (!result.success) toast.error(message, SAVE_ERROR_OPTIONS);
+  } catch (err) {
+    console.error("Error saving pomodoro session:", err);
+    toast.error(message, SAVE_ERROR_OPTIONS);
+  }
+}
 
 interface TimerProps {
   focusMode?: boolean;
@@ -97,22 +148,16 @@ export function Timer({ focusMode = false }: TimerProps) {
           incrementCompleted();
           addFocusMinutes(focusMinutes);
           
-          // Save target session to database
-          saveTargetSession({
-            target_id: activeTarget.id,
-            target_label: activeTarget.label,
-            target_icon: activeTarget.icon,
-            target_color: activeTarget.color,
-            focus_minutes: focusMinutes,
-          });
+          // Not awaited, so the alarm and the break start straight away
+          recordTargetSession(
+            activeTarget,
+            focusMinutes,
+            toLocalDateString(new Date())
+          );
         }
 
         // Save the completed pomodoro session to Supabase
-        const durationInSeconds = pomodoroTime;
-        savePomodorSession({
-          duration: durationInSeconds,
-          completed_at: new Date(),
-        });
+        recordPomodoro(pomodoroTime);
 
         completePomo();
         playAlarmSound();

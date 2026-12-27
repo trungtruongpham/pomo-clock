@@ -5,6 +5,7 @@ import Header from "@/components/header/header";
 import { createServerSupabase } from "@/lib/supabase-server";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import OneTapComponent from "@/components/auth/one-tap";
+import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -191,6 +192,8 @@ export default async function RootLayout({
               <p>PomoClock - Pomodoro Timer for Productivity and Study</p>
             </footer>
           </div>
+          {/* Expanded, so one message never covers the button in another */}
+          <Toaster expand />
         </ThemeProvider>
       </body>
     </html>
