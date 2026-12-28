@@ -8,6 +8,7 @@ import { TargetSelector } from "./target/target-selector";
 import { ActiveTarget } from "./target/active-target";
 import { Target, useTargetStore } from "@/store/target-store";
 import { getTodayTargetSession } from "@/app/actions/target-actions";
+import { toLocalDateString } from "@/lib/local-date";
 
 export function HomepageContent() {
   const [focusModeActive, setFocusModeActive] = useState(false);
@@ -30,7 +31,10 @@ export function HomepageContent() {
   // Fetch target session data from database when target changes
   const fetchTargetSessionData = useCallback(
     async (targetId: string) => {
-      const result = await getTodayTargetSession(targetId);
+      const result = await getTodayTargetSession(
+        targetId,
+        toLocalDateString(new Date())
+      );
       if (result.success && result.data) {
         setDbSessionData({
           completedPomodoros: result.data.completed_pomodoros,
